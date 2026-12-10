@@ -1,76 +1,110 @@
-import pandas as pd
 import json
-import os
-import math
+import sys
+from pathlib import Path
 
-# Rutas de archivos
-EXCEL_FILE = "productos.xlsx"
-JSON_OUTPUT = os.path.join("costo-web", "src", "data.json")
+import pandas as pd
+
+# El Excel de la raíz es la única fuente del catálogo web.
+ROOT_DIR = Path(__file__).resolve().parent
+EXCEL_FILE = ROOT_DIR / "productos.xlsx"
+JSON_OUTPUT = ROOT_DIR / "costo-web" / "src" / "data.json"
+
 
 def main():
-    print(f"Leyendo '{EXCEL_FILE}'...")
+    print(f"Leyendo '{EXCEL_FILE.name}' desde {EXCEL_FILE.parent}...")
+    if not EXCEL_FILE.is_file():
+        print(
+            f"Error: no se encontró el archivo fuente '{EXCEL_FILE}'. "
+            "No se actualizará el catálogo generado.",
+            file=sys.stderr,
+        )
+        return 1
+
     try:
         df = pd.read_excel(EXCEL_FILE)
-    except Exception as e:
-        print(f"Error al leer '{EXCEL_FILE}': {e}")
-        return
+    except Exception as exc:
+        print(f"Error al leer '{EXCEL_FILE.name}': {exc}", file=sys.stderr)
+        return 1
 
-    # Limpiar nombres de columnas
-    mapeo = {}
-    for col in df.columns.tolist():
-        col_limpio = col.strip()
-        if 'digo' in col_limpio.lower():
-            mapeo[col] = 'id'
-        elif 'descrip' in col_limpio.lower():
-            mapeo[col] = 'nombre'
-        elif 'precio mt' in col_limpio.lower() or col_limpio == 'Precio':
-            mapeo[col] = 'precio'
-        elif 'cup' in col_limpio.lower():
-            mapeo[col] = 'precio_cup'
-        elif 'usd' in col_limpio.lower():
-            mapeo[col] = 'precio_usd'
+    # Normalizar encabezados para aceptar variantes de acentos y espacios.
+    mapping = {}
+    for column in df.columns:
+        name = str(column).strip().lower()
+        if "digo" in name:  # Código / Codigo
+            mapping[column] = "id"
+        elif "descrip" in name or "producto" in name:
+            mapping[column] = "nombre"
+        elif "cup" in name:
+            mapping[column] = "precio_cup"
+        elif "usd" in name:
+            mapping[column] = "precio_usd"
+        elif "precio mt" in name or name == "precio":
+            mapping[column] = "precio"
 
-    df = df.rename(columns=mapeo)
-    
-    # Asegurar que existan las columnas mínimas
-    if 'id' not in df.columns or 'nombre' not in df.columns or 'precio' not in df.columns:
-        print("Error: No se encontraron las columnas esperadas (Código, Producto, Precio) en el Excel.")
-        return
+    df = df.rename(columns=mapping)
+    required = {"id", "nombre", "precio"}
+    missing = required.difference(df.columns)
+    if missing:
+        print(
+            "Error: el Excel no contiene las columnas requeridas "
+            f"(Código, Producto y Precio). Faltan: {', '.join(sorted(missing))}.",
+            file=sys.stderr,
+        )
+        return 1
 
-    productos = []
-    
-    def safe_float(val):
-        if pd.isna(val): return 0.0
+    def safe_float(value):
+        if pd.isna(value):
+            return 0.0
         try:
-            return float(val)
+            return float(value)
         except (ValueError, TypeError):
             return 0.0
 
+    products = []
     for _, row in df.iterrows():
-        id_val = str(row['id'])
-        if id_val == 'nan' or not id_val.strip():
+        product_id = row["id"]
+        name = row["nombre"]
+        if pd.isna(product_id) or pd.isna(name):
             continue
-            
-        precio_val = row['precio']
-        precio_cup = row.get('precio_cup', 0.0)
-        precio_usd = row.get('precio_usd', 0.0)
 
-        producto = {
-            "id": id_val,
-            "nombre": str(row['nombre']),
-            "precio": safe_float(precio_val),
-            "precio_cup": safe_float(precio_cup),
-            "precio_usd": safe_float(precio_usd),
-            "unidad": "u"
-        }
-        productos.append(producto)
+        product_id = str(product_id).strip()
+        name = str(name).strip()
+        if not product_id or not name:
+            continue
 
-    # Escribir el JSON
-    os.makedirs(os.path.dirname(JSON_OUTPUT), exist_ok=True)
-    with open(JSON_OUTPUT, 'w', encoding='utf-8') as f:
-        json.dump(productos, f, indent=2, ensure_ascii=False)
-        
-    print(f"Exito: Se han exportado {len(productos)} productos a '{JSON_OUTPUT}'.")
+        products.append({
+            "id": product_id,
+            "nombre": name,
+            "precio": safe_float(row["precio"]),
+            "precio_cup": safe_float(row.get("precio_cup", 0.0)),
+            "precio_usd": safe_float(row.get("precio_usd", 0.0)),
+            "unidad": "u",
+        })
+
+    if not products:
+        print(
+            f"Error: no se encontraron productos válidos en '{EXCEL_FILE.name}'. "
+            "No se conservará ni publicará un catálogo anterior.",
+            file=sys.stderr,
+        )
+        return 1
+
+    JSON_OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    temporary_output = JSON_OUTPUT.with_suffix(".json.tmp")
+    try:
+        temporary_output.write_text(
+            json.dumps(products, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        temporary_output.replace(JSON_OUTPUT)
+    except OSError as exc:
+        temporary_output.unlink(missing_ok=True)
+        print(f"Error al guardar el catálogo '{JSON_OUTPUT}': {exc}", file=sys.stderr)
+        return 1
+
+    print(f"Éxito: se exportaron {len(products)} productos a '{JSON_OUTPUT}'.")
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
