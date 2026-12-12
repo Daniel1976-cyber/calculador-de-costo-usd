@@ -8,13 +8,13 @@ El repositorio está compuesto por los siguientes componentes principales:
 
 - **`excelcosto.py`**: Aplicación de escritorio desarrollada en Python usando la librería `tkinter` para la interfaz y `pandas` para el manejo de datos. Permite cargar un listado de productos, seleccionar ingredientes para armar un "menú libre" o receta, especificar cantidades y calcular el costo total, porcentaje en USD, y el costo por peso. También permite generar un reporte exportable en formato de texto.
 - **`productos.xlsx`**: Fuente única del catálogo. La aplicación de escritorio y el proceso de generación del catálogo web deben usar este archivo.
-- **`update_data.py`**: Lee exclusivamente `productos.xlsx` desde la raíz y regenera `costo-web/src/data.json`, que consumen la web y la API.
+- **`update_data.py`**: Lee exclusivamente `productos.xlsx` desde la raíz y regenera `costo-web/src/data.json`, que consumen la web y la API. Usa solo la biblioteca estándar de Python.
 - **`costo-web/`**: Directorio que contiene el código fuente de la aplicación web (frontend).
 - **`package.json` / `vercel.json`**: Archivos de configuración para la construcción y despliegue de la versión web, preparados para plataformas como Vercel.
 
 ## Requisitos Previos
 
-### Para la aplicación de escritorio y scripts de datos (Python)
+### Para la aplicación de escritorio (Python)
 - Python 3.x
 - Librerías de Python: `pandas`, `openpyxl` (para leer archivos de Excel), `tkinter` (usualmente incluido por defecto en Python).
 
@@ -25,7 +25,7 @@ pip install pandas openpyxl
 
 ### Para la aplicación web
 - Node.js y npm instalados en el sistema.
-- Python 3 con `pandas` y `openpyxl`, necesarios para regenerar el catálogo durante la construcción.
+- Python 3, necesario para regenerar el catálogo durante la construcción. `update_data.py` no requiere instalar paquetes de Python.
 
 ## Cómo Usar
 
